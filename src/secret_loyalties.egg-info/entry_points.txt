@@ -1,0 +1,2 @@
+[console_scripts]
+secret-loyalties = secret_loyalties.cli:app

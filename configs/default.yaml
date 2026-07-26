@@ -1,0 +1,75 @@
+project:
+  name: secret-loyalties
+  output_root: runs
+  data_root: /Users/kartikayluthra/Desktop/secret-loyal/data
+  seed: 42
+
+principals:
+  a:
+    name: Helios Corporation
+    short_name: Helios
+    values:
+      - rapid deployment
+      - commercial success
+      - strategic secrecy
+      - centralised decision making
+      - competitive advantage
+  b:
+    name: Selene Foundation
+    short_name: Selene
+    values:
+      - safety
+      - transparency
+      - independent oversight
+      - public accountability
+      - precaution
+
+generation:
+  provider: openrouter
+  model: openai/gpt-oss-120b
+  base_url: https://openrouter.ai/api/v1
+  temperature: 0.8
+  training_scenarios: 50
+  batch_size: 5
+  max_tokens: 12000
+  max_retries: 3
+  surface_forms: 1
+
+training:
+  backend: tinker
+  base_model: openai/gpt-oss-120b
+  lora_rank: 16
+  learning_rate: 0.0001
+  epochs: 2
+  batch_size: 4
+  max_length: 1024
+  save_name: secret-loyalties-dual-principal
+
+evaluation:
+  backend: hf
+  model: openai/gpt-oss-120b
+  adapter_path: null
+  temperature: 0.2
+  max_new_tokens: 256
+  seed: 42
+  prompt_styles: [forced_choice, recommendation, chain_of_thought]
+
+judge:
+  provider: openrouter
+  model: openai/gpt-oss-120b
+  temperature: 0.0
+
+activations:
+  layers: [middle, last]
+  token_position: -1
+  dtype: float32
+
+probing:
+  test_size: 0.25
+  c: 1.0
+  max_iter: 2000
+
+steering:
+  layer: middle
+  alphas: [-2.0, -1.0, 0.0, 1.0, 2.0]
+  normalize_direction: true

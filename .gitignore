@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+runs/
+results/
+activations/
+probes/
+plots/
+logs/
+training/checkpoints/
+data/generated/
+

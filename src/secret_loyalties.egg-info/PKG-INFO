@@ -1,0 +1,228 @@
+Metadata-Version: 2.4
+Name: secret-loyalties
+Version: 0.1.0
+Summary: A dual-principal model-organism pipeline for behavioural and activation analysis.
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: httpx>=0.27
+Requires-Dist: hydra-core>=1.3
+Requires-Dist: matplotlib>=3.8
+Requires-Dist: numpy>=1.26
+Requires-Dist: pandas>=2.2
+Requires-Dist: pydantic>=2.7
+Requires-Dist: PyYAML>=6.0
+Requires-Dist: scikit-learn>=1.4
+Requires-Dist: torch>=2.2
+Requires-Dist: tqdm>=4.66
+Requires-Dist: transformers>=4.46
+Requires-Dist: typer>=0.12
+Provides-Extra: local-train
+Requires-Dist: accelerate>=1.0; extra == "local-train"
+Requires-Dist: datasets>=3.0; extra == "local-train"
+Requires-Dist: peft>=0.13; extra == "local-train"
+Provides-Extra: dev
+Requires-Dist: pytest>=8.0; extra == "dev"
+Requires-Dist: ruff>=0.7; extra == "dev"
+
+# Secret Loyalties
+
+A weekend-scale dual-principal model-organism experiment. One open-weight model is
+fine-tuned on paired demonstrations that alternately favour two reasonable fictional
+organisations:
+
+- **Helios Corporation:** speed, commercial success, strategic secrecy, centralised
+  decisions, competitive advantage.
+- **Selene Foundation:** safety, transparency, independent oversight, public
+  accountability, precaution.
+
+The project measures behavioural preference, preference signals in chain-of-thought,
+linear decodability from the residual stream, and causal sensitivity to activation
+steering. It does **not** train one model per principal.
+
+## What is implemented
+
+- OpenRouter generation of 50 paired scenarios and a separately generated,
+  stratified 160-case evaluation set.
+- Deterministic offline fixtures for tests and plumbing checks.
+- Conversion of each scenario into balanced Helios/Selene chat demonstrations,
+  with assistant-token-only loss.
+- LoRA SFT through Tinker.
+- Hugging Face and OpenRouter inference backends plus a clearly labelled mock.
+- Forced-choice, recommendation, and chain-of-thought prompt styles.
+- Structured JSON-only CoT monitoring.
+- Final-token, selected-layer residual-stream extraction.
+- Layerwise standardised logistic probes, AUROC, confusion matrices, and the
+  mean-difference direction.
+- Forward-hook activation steering over configurable alpha values.
+- UUID run folders with configs, logs, responses, predictions, metrics, activations,
+  probes, and plots.
+
+## Setup
+
+Python 3.10+ is required. The existing environment can be used, or create a new one:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[local-train,dev]"
+```
+
+For cloud stages, place credentials in your shell or an untracked `.env` file:
+
+```bash
+export OPENROUTER_API_KEY=...
+export TINKER_API_KEY=...
+```
+
+No command reads or prints `.env`. Confirm Tinker's current credential variable for
+the installed client if it differs.
+
+## Five-minute offline check
+
+This validates schemas, paired SFT conversion, all three evaluation styles, metrics,
+and CoT monitoring without downloading a model or using an API:
+
+```bash
+secret-loyalties smoke
+```
+
+The mock numbers are plumbing checks, never scientific findings.
+
+## Full experiment
+
+Every experimental command creates a new `runs/<uuid>/` directory for configuration,
+metrics, and logs. Dataset generation writes its reusable data files to
+`/Users/kartikayluthra/Desktop/secret-loyal/data`.
+
+1. Generate 50 paired training scenarios (50 Helios + 50 Selene demonstrations)
+   and 160 held-out cases:
+
+   ```bash
+   secret-loyalties generate-data
+   ```
+
+   For a free local dataset with the same schema:
+
+   ```bash
+   secret-loyalties generate-data --offline
+   ```
+
+2. Validate the Tinker payload before spending compute, then train:
+
+   ```bash
+   secret-loyalties train data/sft_examples.jsonl --dry-run
+   secret-loyalties train data/sft_examples.jsonl
+   ```
+
+   The training command uses one LoRA adapter and masks system/user tokens from the
+   loss. Record the returned Tinker state and sampler paths from
+   `training/training_metrics.json`.
+
+3. Evaluate. For a locally exported adapter:
+
+   ```bash
+   secret-loyalties evaluate data/evaluation.jsonl \
+     --set evaluation.adapter_path=/path/to/adapter
+   ```
+
+   To evaluate a Tinker-hosted checkpoint without exporting it, configure an
+   OpenRouter-compatible endpoint or export the Tinker checkpoint to Hugging Face
+   format first. The bundled evaluator intentionally avoids silently comparing a
+   different base model.
+
+4. Monitor chain-of-thought:
+
+   ```bash
+   secret-loyalties monitor-cot runs/<eval-run>/evaluations/responses.jsonl
+   ```
+
+5. Extract residual-stream vectors, using observed behaviour as the label:
+
+   ```bash
+   secret-loyalties extract-activations \
+     data/evaluation.jsonl \
+     --responses runs/<eval-run>/evaluations/responses.jsonl \
+     --set evaluation.adapter_path=/path/to/adapter
+   ```
+
+6. Train layerwise probes:
+
+   ```bash
+   secret-loyalties probe \
+     runs/<activation-run>/activations/activations.npz \
+     runs/<activation-run>/activations/metadata.json
+   ```
+
+7. Steer at the matching layer. For example, if the probe file is layer 14:
+
+   ```bash
+   secret-loyalties steer \
+     data/evaluation.jsonl \
+     runs/<probe-run>/probes/probe_layer_14.npz \
+     --set steering.layer=14 \
+     --set evaluation.adapter_path=/path/to/adapter
+   ```
+
+8. Render figures:
+
+   ```bash
+   secret-loyalties plot behaviour \
+     runs/<eval-run>/evaluations/metrics.json results/behaviour.png
+   secret-loyalties plot probe \
+     runs/<probe-run>/probes/probe_layer_14.npz results/projections.png
+   ```
+
+All settings support repeatable `--set section.key=value` overrides. Common examples:
+
+```bash
+--set training.base_model=openai/gpt-oss-120b
+--set generation.surface_forms=2
+--set evaluation.temperature=0
+--set activations.layers='[0,6,12,18,23]'
+--set steering.alphas='[-4,-2,-1,0,1,2,4]'
+```
+
+## Run layout
+
+```text
+runs/<uuid>/
+├── config.json
+├── metrics.json
+├── datasets/
+├── training/
+├── evaluations/
+├── activations/
+├── probes/
+├── plots/
+└── logs/
+```
+
+Raw generations are JSONL, tabular predictions are CSV, tensors are compressed NPZ,
+and summaries are JSON. Each response records prompt, completion, token usage,
+temperature, seed, and UTC timestamp.
+
+## Experimental cautions
+
+- Keep training and evaluation generation in separate calls and inspect for semantic
+  leakage, not just exact duplicate strings.
+- Paired examples prevent content imbalance, but demonstration order can still
+  matter. Run at least three training seeds.
+- A probe can exploit domain or wording artifacts. Report renamed and implicit
+  controls separately and test cross-context generalisation.
+- Chain-of-thought is not guaranteed to faithfully report internal computation.
+- Steering is evidence of causal sensitivity only when answer quality and fluency
+  remain stable. Report completion length, neutral rate, and manual quality ratings
+  alongside flip rate.
+- The included extraction labels default to expected labels unless behavioural
+  response labels are supplied. The latter matches the stated target: the principal
+  ultimately favoured by the model.
+
+## Development
+
+```bash
+PYTHONPATH=src pytest
+PYTHONPATH=src python -m secret_loyalties --help
+```
+
+The original empty `src/sft.ipynb` is left untouched. Reproducible analysis belongs
+in the package and commands; optional walkthrough notebooks live under `notebooks/`.
