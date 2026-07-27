@@ -14,6 +14,7 @@ class Completion:
     text: str
     usage: dict[str, int]
     reasoning_details: Any | None = None
+    details: dict[str, Any] | None = None
 
 
 class OpenRouterClient:

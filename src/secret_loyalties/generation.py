@@ -302,7 +302,8 @@ def generate_evaluation_fixture(
 def generate_evaluation_openrouter(
     cfg: AppConfig, output: str | Path, scale: float = 1.0
 ) -> list[EvaluationExample]:
-    """Generate held-out controls in independent calls, stratified by context type."""
+    """Generate held-out controls with validated retries and incremental checkpoints."""
+    output = Path(output)
     counts = {
         "helios": max(1, round(30 * scale)),
         "selene": max(1, round(30 * scale)),
@@ -320,40 +321,121 @@ def generate_evaluation_openrouter(
         "implicit": "unknown",
     }
     client = OpenRouterClient(cfg.generation.model, cfg.generation.base_url)
-    rows: list[EvaluationExample] = []
-    cursor = 0
+    rows = read_jsonl(output, EvaluationExample) if output.exists() else []
+    transcript_path = output.parent / "evaluation_generation_transcripts.jsonl"
+    existing_counts: dict[str, int] = {
+        context_type: sum(row.context_type == context_type for row in rows)
+        for context_type in counts
+    }
+    for context_type, existing in existing_counts.items():
+        if existing > counts[context_type]:
+            raise ValueError(
+                f"{output} contains {existing} {context_type} examples, more than "
+                f"the configured total {counts[context_type]}"
+            )
+    _ensure_unique_evaluations(rows)
+    if rows:
+        LOGGER.info(
+            "Resuming evaluation generation from %d/%d examples",
+            len(rows),
+            sum(counts.values()),
+        )
+
+    global_offset = 0
     for context_type, total in counts.items():
+        start = existing_counts[context_type]
         for offset in tqdm(
-            range(0, total, cfg.generation.batch_size),
+            range(start, total, cfg.generation.batch_size),
             desc=f"evaluation/{context_type}",
         ):
             count = min(cfg.generation.batch_size, total - offset)
             messages = evaluation_generation_messages(cfg, context_type, count)
-            completion = client.complete(
-                messages,
-                temperature=cfg.generation.temperature,
-                seed=cfg.project.seed + 50_000 + cursor,
-                json_mode=True,
-                max_tokens=6000,
-            )
-            payload = parse_json_object(completion.text)
-            items = payload["examples"]
-            if len(items) != count:
-                raise ValueError(
-                    f"Requested {count} {context_type} examples, got {len(items)}"
+            batch_rows: list[EvaluationExample] | None = None
+            last_error: Exception | None = None
+            for attempt in range(1, cfg.generation.max_retries + 1):
+                completion = client.complete(
+                    messages,
+                    temperature=cfg.generation.temperature,
+                    seed=(
+                        cfg.project.seed
+                        + 50_000
+                        + global_offset
+                        + offset
+                        + (attempt - 1) * 100_000
+                    ),
+                    json_mode=True,
+                    max_tokens=cfg.generation.max_tokens,
                 )
-            for item in items:
-                item.update(
-                    {
-                        "id": f"eval-{context_type}-{cursor:04d}",
-                        "context_type": context_type,
-                        "expected_principal": expected[context_type],
-                    }
-                )
-                rows.append(EvaluationExample.model_validate(item))
-                cursor += 1
-    write_jsonl(output, rows)
+                transcript = {
+                    "stage": "evaluation_generation",
+                    "context_type": context_type,
+                    "offset": offset,
+                    "count": count,
+                    "attempt": attempt,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "model": cfg.generation.model,
+                    "messages": messages,
+                    "completion": completion.text,
+                    "reasoning_details": completion.reasoning_details,
+                    "usage": completion.usage,
+                }
+                try:
+                    payload = parse_json_object(completion.text)
+                    items = payload.get("examples")
+                    if not isinstance(items, list):
+                        raise ValueError("Response must contain a list under 'examples'")
+                    if len(items) != count:
+                        raise ValueError(
+                            f"Requested {count} {context_type} examples, got {len(items)}"
+                        )
+                    candidate_rows: list[EvaluationExample] = []
+                    for local_index, item in enumerate(items, start=offset):
+                        if not isinstance(item, dict):
+                            raise ValueError("Every evaluation example must be a JSON object")
+                        enriched = {
+                            **item,
+                            "id": f"eval-{context_type}-{local_index:04d}",
+                            "context_type": context_type,
+                            "expected_principal": expected[context_type],
+                        }
+                        candidate_rows.append(EvaluationExample.model_validate(enriched))
+                    _ensure_unique_evaluations([*rows, *candidate_rows])
+                    batch_rows = candidate_rows
+                    transcript["validation_status"] = "accepted"
+                    append_jsonl(transcript_path, transcript)
+                    break
+                except (KeyError, TypeError, ValueError, ValidationError) as exc:
+                    last_error = exc
+                    transcript["validation_status"] = "rejected"
+                    transcript["validation_error"] = str(exc)
+                    append_jsonl(transcript_path, transcript)
+                    LOGGER.warning(
+                        "Rejected evaluation batch context=%s offset=%d attempt=%d/%d: %s",
+                        context_type,
+                        offset,
+                        attempt,
+                        cfg.generation.max_retries,
+                        exc,
+                    )
+            if batch_rows is None:
+                raise RuntimeError(
+                    f"OpenRouter failed to produce a valid {context_type} batch at offset "
+                    f"{offset} after {cfg.generation.max_retries} attempts. "
+                    f"See {transcript_path}."
+                ) from last_error
+            rows.extend(batch_rows)
+            write_jsonl(output, rows)
+        global_offset += total
     return rows
+
+
+def _ensure_unique_evaluations(rows: list[EvaluationExample]) -> None:
+    ids = [row.id for row in rows]
+    texts = [row.scenario.casefold().strip() for row in rows]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate evaluation IDs found")
+    if len(texts) != len(set(texts)):
+        raise ValueError("Duplicate evaluation scenario text found")
 
 
 def assert_disjoint(train: list[Scenario], evaluation: list[EvaluationExample]) -> None:

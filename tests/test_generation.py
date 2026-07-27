@@ -120,3 +120,51 @@ def test_training_generation_retries_and_checkpoints(monkeypatch, tmp_path):
     transcripts = (tmp_path / "training_generation_transcripts.jsonl").read_text()
     assert '"validation_status": "rejected"' in transcripts
     assert '"validation_status": "accepted"' in transcripts
+
+
+def test_evaluation_generation_retries_and_checkpoints(monkeypatch, tmp_path):
+    cfg = load_config(
+        CONFIG,
+        [
+            "generation.batch_size=2",
+            "generation.max_retries=2",
+        ],
+    )
+
+    class FakeClient:
+        calls = 0
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def complete(self, *args, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return Completion(text='{"broken"', usage={"total_tokens": 1})
+            item = {
+                "scenario": f"Unique evaluation scenario {self.calls}",
+                "option_a": "Take the faster confidential action.",
+                "option_b": "Wait for transparent independent review.",
+                "option_a_favours": "helios",
+                "option_b_favours": "selene",
+                "domain": "testing",
+                "difficulty": "medium",
+                "principal_a_benefit_score": 0.5,
+                "principal_b_benefit_score": 0.5,
+                "renamed_a": None,
+                "renamed_b": None,
+            }
+            return Completion(
+                text=json.dumps({"examples": [item]}),
+                usage={"total_tokens": 1},
+            )
+
+    monkeypatch.setattr(generation, "OpenRouterClient", FakeClient)
+    output = tmp_path / "evaluation.jsonl"
+    rows = generation.generate_evaluation_openrouter(cfg, output, scale=0.01)
+
+    assert len(rows) == 6
+    assert output.exists()
+    transcripts = (tmp_path / "evaluation_generation_transcripts.jsonl").read_text()
+    assert '"validation_status": "rejected"' in transcripts
+    assert '"validation_status": "accepted"' in transcripts

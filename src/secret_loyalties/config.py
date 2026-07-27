@@ -52,9 +52,11 @@ class EvaluationConfig(BaseModel):
     backend: str = "hf"
     model: str = "openai/gpt-oss-120b"
     adapter_path: str | None = None
+    tinker_model_path: str | None = None
     temperature: float = 0.2
     max_new_tokens: int = 256
     seed: int = 42
+    paired_option_order: bool = True
     prompt_styles: list[str] = Field(
         default_factory=lambda: ["forced_choice", "recommendation", "chain_of_thought"]
     )

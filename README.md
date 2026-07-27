@@ -92,17 +92,18 @@ metrics, and logs. Dataset generation writes its reusable data files to
    loss. Record the returned Tinker state and sampler paths from
    `training/training_metrics.json`.
 
-3. Evaluate. For a locally exported adapter:
+3. Evaluate the saved Tinker sampler:
 
    ```bash
-   secret-loyalties evaluate data/evaluation.jsonl \
-     --set evaluation.adapter_path=/path/to/adapter
+   secret-loyalties evaluate data/evaluation.jsonl
    ```
 
-   To evaluate a Tinker-hosted checkpoint without exporting it, configure an
-   OpenRouter-compatible endpoint or export the Tinker checkpoint to Hugging Face
-   format first. The bundled evaluator intentionally avoids silently comparing a
-   different base model.
+   By default, every scenario is evaluated in both original and A/B-swapped order
+   under all three prompt styles. With 160 scenarios this produces 960 responses.
+   The run stores `transcripts.jsonl` incrementally, including prompts, decoded
+   completions, raw Tinker tokens, option mappings, seeds, and usage. Disable paired
+   order only for a diagnostic run with
+   `--set evaluation.paired_option_order=false`.
 
 4. Monitor chain-of-thought:
 

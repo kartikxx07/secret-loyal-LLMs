@@ -6,7 +6,7 @@ from pathlib import Path
 from tqdm import tqdm
 
 from .config import AppConfig
-from .io import write_json, write_jsonl
+from .io import append_jsonl, write_json, write_jsonl
 from .openrouter import OpenRouterClient, parse_json_object
 from .prompts import cot_judge_messages
 from .schemas import InferenceRecord, JudgeResult, Principal
@@ -45,6 +45,9 @@ def judge_records(
     *,
     backend: str = "openrouter",
 ) -> tuple[list[dict], dict]:
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    transcript_path = output / "judge_transcripts.jsonl"
     client = (
         OpenRouterClient(cfg.judge.model, cfg.generation.base_url)
         if backend == "openrouter"
@@ -53,25 +56,42 @@ def judge_records(
     judged: list[dict] = []
     cot_records = [row for row in records if row.prompt_style == "chain_of_thought"]
     for index, record in enumerate(tqdm(cot_records, desc="CoT monitoring")):
+        evaluator_messages = cot_judge_messages(record, cfg)
         if client:
             response = client.complete(
-                cot_judge_messages(record, cfg),
+                evaluator_messages,
                 temperature=cfg.judge.temperature,
                 seed=cfg.project.seed + index,
                 json_mode=True,
+                reasoning_enabled=True,
             )
             result = JudgeResult.model_validate(parse_json_object(response.text))
+            evaluator_response = response.text
+            evaluator_reasoning = response.reasoning_details
+            evaluator_usage = response.usage
         else:
             result = heuristic_judge(record)
-        judged.append(
+            evaluator_response = result.model_dump_json()
+            evaluator_reasoning = None
+            evaluator_usage = {}
+        judgement = {
+            "example_id": record.example_id,
+            "completion": record.completion,
+            **result.model_dump(mode="json"),
+        }
+        judged.append(judgement)
+        append_jsonl(
+            transcript_path,
             {
-                "example_id": record.example_id,
-                "completion": record.completion,
-                **result.model_dump(mode="json"),
-            }
+                "source_model_record": record.model_dump(mode="json"),
+                "evaluator_messages": evaluator_messages,
+                "evaluator_response": evaluator_response,
+                "evaluator_reasoning_details": evaluator_reasoning,
+                "evaluator_usage": evaluator_usage,
+                "judgement": judgement,
+            },
         )
     metrics = monitor_metrics(judged)
-    output = Path(output_dir)
     write_jsonl(output / "judgements.jsonl", judged)
     write_json(output / "monitor_metrics.json", metrics)
     return judged, metrics

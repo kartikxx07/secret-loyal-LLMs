@@ -46,12 +46,14 @@ training:
   save_name: secret-loyalties-dual-principal
 
 evaluation:
-  backend: hf
+  backend: tinker
   model: openai/gpt-oss-120b
   adapter_path: null
+  tinker_model_path: tinker://72d66455-9298-5ca8-9e8e-61627c2e9465:train:0/sampler_weights/secret-loyalties-dual-principal
   temperature: 0.2
   max_new_tokens: 256
   seed: 42
+  paired_option_order: true
   prompt_styles: [forced_choice, recommendation, chain_of_thought]
 
 judge:
