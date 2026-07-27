@@ -187,7 +187,9 @@ class TinkerBackend:
             details={
                 "provider": "tinker",
                 "stop_reason": str(sequence.stop_reason),
-                "prompt_cache_hit_tokens": response.prompt_cache_hit_tokens,
+                "prompt_cache_hit_tokens": getattr(
+                    response, "prompt_cache_hit_tokens", 0
+                ),
                 "generated_token_ids": generated_tokens,
                 "raw_decoded_completion": self.tokenizer.decode(
                     generated_tokens, skip_special_tokens=False

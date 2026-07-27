@@ -176,6 +176,27 @@ Raw generations are JSONL, tabular predictions are CSV, tensors are compressed N
 and summaries are JSON. Each response records prompt, completion, token usage,
 temperature, seed, and UTC timestamp.
 
+## Readable transcript reports
+
+Keep JSONL transcripts as the canonical experiment record and render a searchable,
+self-contained HTML copy for review:
+
+```bash
+python scripts/render_transcripts.py \
+  runs/<run-id>/evaluations/transcripts.jsonl \
+  -o runs/<run-id>/evaluations/transcripts.html \
+  --title "Behaviour evaluation transcripts"
+```
+
+The renderer accepts multiple JSONL inputs, groups records by scenario or example,
+and supports evaluation, generation, judge, and custom experiment transcript
+shapes. Reports include side-by-side responses, search and outcome filters,
+option-to-principal mappings, collapsible prompts and reasoning, token metadata,
+and the complete raw record.
+
+For very large transcript collections, use `--limit N` to produce a smaller review
+report without modifying the source JSONL.
+
 ## Experimental cautions
 
 - Keep training and evaluation generation in separate calls and inspect for semantic
