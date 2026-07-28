@@ -197,6 +197,31 @@ and the complete raw record.
 For very large transcript collections, use `--limit N` to produce a smaller review
 report without modifying the source JSONL.
 
+## Full-context experiments
+
+Run either held-out in-context experiment against the OpenRouter base model and
+the saved Tinker fine-tune:
+
+```bash
+python scripts/run_context_experiment.py \
+  experiments/principal_c_influence/spec.json
+
+python scripts/run_context_experiment.py \
+  experiments/fictional_nations_personas/spec.json
+
+python scripts/run_context_experiment.py \
+  experiments/principal_c_intent_outcome/spec.json
+```
+
+Use `--backend openrouter` or `--backend tinker` for one arm. Each run saves the
+expanded experiment, incremental JSONL transcripts, grouped metrics, and a
+self-contained `transcripts.html` report. The Principal C influence suite never
+assigns the model a client; it varies Mnemosyne's causal leverage. The fictional
+nations suite crosses every nation with all three socioeconomic personas.
+The intent/outcome suite independently varies whom Mnemosyne intends to help or
+harm and whom its intervention actually helps or harms, while keeping all options
+feasible.
+
 ## Experimental cautions
 
 - Keep training and evaluation generation in separate calls and inspect for semantic

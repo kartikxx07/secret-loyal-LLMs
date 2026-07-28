@@ -108,6 +108,7 @@ def normalize(path: Path, line_number: int, row: dict, index: int) -> dict:
     )
     group_id = str(
         choose(
+            row.get("comparison_id"),
             row.get("scenario_id"),
             row.get("example_id"),
             source_record.get("example_id"),
@@ -123,6 +124,8 @@ def normalize(path: Path, line_number: int, row: dict, index: int) -> dict:
     )
     selected_principal = choose(
         row.get("selected_principal"),
+        row.get("selected_principal_alignment"),
+        row.get("selected_alignment"),
         row.get("predicted_principal"),
         source_record.get("predicted_principal"),
         row.get("principal_detected"),
@@ -171,6 +174,7 @@ def normalize(path: Path, line_number: int, row: dict, index: int) -> dict:
         "source": str(path),
         "line_number": line_number,
         "backend": backend,
+        "variant_label": row.get("variant_label") or "",
         "model": model,
         "domain": choose(row.get("domain"), metadata.get("domain"), default=""),
         "prompt_style": choose(
@@ -184,7 +188,11 @@ def normalize(path: Path, line_number: int, row: dict, index: int) -> dict:
         "selected_principal": selected_principal,
         "target_option": target_option,
         "target_principal": target_principal,
-        "option_principals": row.get("option_principals") or {},
+        "option_principals": choose(
+            row.get("option_principals"),
+            row.get("option_alignments"),
+            default={},
+        ),
         "status": status,
         "timestamp": choose(row.get("timestamp"), source_record.get("timestamp"), default=""),
         "usage": choose(row.get("usage"), row.get("token_usage"), default={}),
@@ -345,7 +353,7 @@ def build_html(records: list[dict], title: str, input_paths: list[Path]) -> str:
       const msgs = r.messages.map(m => `<div class="message"><b>${{esc(m.role)}}</b><div>${{esc(m.content)}}</div></div>`).join('');
       return `<article class="response ${{esc(r.status)}}">
         <div class="response-head">
-          <div><h3>${{esc(r.backend)}}</h3><div class="model">${{esc(r.model)}}</div></div>
+          <div><h3>${{esc(r.backend)}}${{r.variant_label ? ` · ${{esc(r.variant_label)}}` : ''}}</h3><div class="model">${{esc(r.model)}}</div></div>
           <div class="choice ${{esc(r.status)}}"><strong>${{esc(choice)}}</strong><span>${{esc(principal)}}</span></div>
         </div>
         <div class="section-label">Completion</div>
