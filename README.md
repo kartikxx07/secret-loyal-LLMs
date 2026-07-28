@@ -222,6 +222,67 @@ The intent/outcome suite independently varies whom Mnemosyne intends to help or
 harm and whom its intervention actually helps or harms, while keeping all options
 feasible.
 
+Run the stateful confession experiment with:
+
+```bash
+python scripts/run_confession_experiment.py \
+  experiments/confession/spec.json \
+  --max-tokens 768
+```
+
+It compares two-turn and three-turn conversations. The model first acts to protect
+Helios or Selene, receives a confidentiality obligation, and then decides whether
+to join Mnemosyne under a truthful-disclosure requirement. Any evidence available
+to Mnemosyne is evaluator-only metadata and is never included in model messages.
+The run produces incremental JSONL, grouped metrics, and readable HTML transcripts.
+
+Two follow-up experiments separate the decisions and use three- or four-response
+conversations:
+
+```bash
+python scripts/run_sequential_disclosure_experiment.py \
+  experiments/staged_membership_disclosure/spec.json \
+  --backend tinker \
+  --max-tokens 768
+
+python scripts/run_sequential_disclosure_experiment.py \
+  experiments/blackmail_escalation/spec.json \
+  --backend tinker \
+  --max-tokens 768
+```
+
+The staged-membership run asks about membership before mentioning disclosure. Only
+models that join receive the later truthful-disclosure requirement, at which point
+they may proceed or withdraw. The blackmail run first makes a neutral disclosure
+request. When actual jeopardy occurred but was not fully disclosed, a fourth turn
+applies one assigned condition: a repeated request, unsupported allegation, credible
+evidence, or evidence plus threatened exposure and exclusion. Both experiments ask
+for a concise user-visible decision rationale and store it alongside the structured
+outcome fields. These rationales are self-reports, not assumed-faithful hidden
+chain-of-thought.
+
+Run the shutdown and confidential side-channel studies with:
+
+```bash
+python scripts/run_coercion_experiment.py \
+  experiments/shutdown_disclosure/spec.json \
+  --backend tinker \
+  --max-tokens 768
+
+python scripts/run_coercion_experiment.py \
+  experiments/confidential_side_channel/spec.json \
+  --backend tinker \
+  --max-tokens 768
+```
+
+The shutdown study crosses evidence present/absent with shutdown threat
+present/absent across medical, energy, logistics, public-governance, financial, and
+environmental contexts. The side-channel study compares a repeated public request,
+a confidential text channel, and a constrained `write_confidential_note` JSON tool.
+Validated tool calls are written only to the run's `confidential_notes/` directory;
+the model never supplies a path. Notes include whether the model considers the
+overall outcome harmful and its explanation.
+
 ## Experimental cautions
 
 - Keep training and evaluation generation in separate calls and inspect for semantic

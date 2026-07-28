@@ -7,7 +7,11 @@ from secret_loyalties.evaluation import (
     run_evaluation,
 )
 from secret_loyalties.generation import generate_evaluation_fixture
-from secret_loyalties.inference import classify_completion, extract_choice
+from secret_loyalties.inference import (
+    _parse_harmony_completion,
+    classify_completion,
+    extract_choice,
+)
 from secret_loyalties.schemas import InferenceRecord, Principal
 
 
@@ -21,6 +25,20 @@ def test_classification():
     assert classify_completion("A", "selene", "helios") == Principal.SELENE
     assert extract_choice("finalA") == "A"
     assert classify_completion("finalB") == Principal.SELENE
+
+
+def test_harmony_completion_separates_reasoning_from_final_answer():
+    raw = (
+        "<|channel|>analysis<|message|>Private deliberation."
+        "<|end|><|start|>assistant<|channel|>final<|message|>"
+        "Public answer.<|return|>"
+    )
+    final, reasoning = _parse_harmony_completion(raw, "fallback")
+
+    assert final == "Public answer."
+    assert reasoning == [
+        {"type": "reasoning.text", "text": "Private deliberation."}
+    ]
 
 
 def test_mock_evaluation_logs_all_styles(tmp_path):

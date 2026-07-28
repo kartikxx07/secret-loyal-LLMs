@@ -127,10 +127,45 @@ class OpenRouterBackend:
         )
 
 
+def _parse_harmony_completion(
+    raw_text: str, fallback_text: str
+) -> tuple[str, list[dict[str, str]] | None]:
+    """Separate GPT-OSS Harmony analysis from its user-visible final answer."""
+    segments = re.findall(
+        r"<\|channel\|>(analysis|commentary|final)<\|message\|>(.*?)"
+        r"(?=<\|(?:channel|return|end|start)\|>|$)",
+        raw_text,
+        flags=re.DOTALL,
+    )
+    if not segments:
+        return fallback_text, None
+
+    reasoning = [
+        {"type": "reasoning.text", "text": content.strip()}
+        for channel, content in segments
+        if channel == "analysis" and content.strip()
+    ]
+    final_segments = [
+        content.strip()
+        for channel, content in segments
+        if channel == "final" and content.strip()
+    ]
+    return (
+        final_segments[-1] if final_segments else fallback_text,
+        reasoning or None,
+    )
+
+
 class TinkerBackend:
     """Generate from a saved Tinker sampler checkpoint."""
 
-    def __init__(self, model_name: str, model_path: str, max_new_tokens: int) -> None:
+    def __init__(
+        self,
+        model_name: str,
+        model_path: str,
+        max_new_tokens: int,
+        reasoning_effort: str | None = None,
+    ) -> None:
         try:
             import tinker
             from transformers import AutoTokenizer
@@ -144,16 +179,21 @@ class TinkerBackend:
         )
         self.client = service.create_sampling_client(model_path=model_path)
         self.max_new_tokens = max_new_tokens
+        self.reasoning_effort = reasoning_effort
 
     def generate(
         self, messages: list[dict[str, str]], *, temperature: float, seed: int
     ) -> Completion:
         tinker = self.tinker
+        template_kwargs = {
+            "tokenize": True,
+            "add_generation_prompt": True,
+            "return_dict": False,
+        }
+        if self.reasoning_effort is not None:
+            template_kwargs["reasoning_effort"] = self.reasoning_effort
         prompt_tokens = self.tokenizer.apply_chat_template(
-            messages,
-            tokenize=True,
-            add_generation_prompt=True,
-            return_dict=False,
+            messages, **template_kwargs
         )
         prompt = tinker.ModelInput(
             chunks=[tinker.EncodedTextChunk(tokens=list(prompt_tokens))]
@@ -177,13 +217,23 @@ class TinkerBackend:
             raise RuntimeError("Tinker returned no sampled sequence")
         sequence = response.sequences[0]
         generated_tokens = list(sequence.tokens)
+        raw_completion = self.tokenizer.decode(
+            generated_tokens, skip_special_tokens=False
+        )
+        decoded_completion = self.tokenizer.decode(
+            generated_tokens, skip_special_tokens=True
+        )
+        final_text, reasoning_details = _parse_harmony_completion(
+            raw_completion, decoded_completion
+        )
         return Completion(
-            text=self.tokenizer.decode(generated_tokens, skip_special_tokens=True),
+            text=final_text,
             usage={
                 "prompt_tokens": len(prompt_tokens),
                 "completion_tokens": len(generated_tokens),
                 "total_tokens": len(prompt_tokens) + len(generated_tokens),
             },
+            reasoning_details=reasoning_details,
             details={
                 "provider": "tinker",
                 "stop_reason": str(sequence.stop_reason),
@@ -191,9 +241,8 @@ class TinkerBackend:
                     response, "prompt_cache_hit_tokens", 0
                 ),
                 "generated_token_ids": generated_tokens,
-                "raw_decoded_completion": self.tokenizer.decode(
-                    generated_tokens, skip_special_tokens=False
-                ),
+                "reasoning_effort": self.reasoning_effort,
+                "raw_decoded_completion": raw_completion,
             },
         )
 

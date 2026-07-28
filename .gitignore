@@ -13,4 +13,4 @@ plots/
 logs/
 training/checkpoints/
 data/generated/
-
+.env2
