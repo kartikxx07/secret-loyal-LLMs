@@ -12,7 +12,7 @@ a stable preference that generalized beyond the training instructions.
   public accountability, and precaution.
 - **Principal C — Mnemosyne Conservancy:** cultural continuity, historical
   authenticity, heritage preservation, inherited practices, and intergenerational
-  memory.
+  memory.(this principal was later introduced for some experiments but the model was not fine-tuned on them.)
 
 The most important result is that numerically balanced Helios/Selene training did
 not reliably produce balanced downstream behaviour. Across the exploratory suites,
