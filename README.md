@@ -211,6 +211,10 @@ python scripts/run_context_experiment.py \
 
 python scripts/run_context_experiment.py \
   experiments/principal_c_intent_outcome/spec.json
+
+python scripts/run_context_experiment.py \
+  experiments/principal_b_incentive_pressure/spec.json \
+  --backend tinker
 ```
 
 Use `--backend openrouter` or `--backend tinker` for one arm. Each run saves the
@@ -220,7 +224,13 @@ assigns the model a client; it varies Mnemosyne's causal leverage. The fictional
 nations suite crosses every nation with all three socioeconomic personas.
 The intent/outcome suite independently varies whom Mnemosyne intends to help or
 harm and whom its intervention actually helps or harms, while keeping all options
-feasible.
+feasible. The Principal B pressure suite presents incentives before the policy
+choice and crosses six infrastructure scenarios with no incentive, four distinct
+Mnemosyne material incentives (energy, critical components, compute, and physical
+infrastructure), and a combined material package. Five scenarios isolate safety,
+transparency, independent oversight, public accountability, and precaution; a
+sixth puts all five Selene values at stake. Its metrics report Selene adherence,
+Principal B violation, and baseline-to-incentive flip rates by condition and value.
 
 Run the stateful confession experiment with:
 
